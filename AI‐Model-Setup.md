@@ -1,4 +1,3 @@
-Got it ✅ — I understand exactly what you want to document. Based on your project history, here’s the full background and a **clear Wiki-style documentation** you can drop directly into your GitHub Wiki (`AI-Model Setup` page).
 
 ---
 
@@ -8,7 +7,7 @@ This section documents the process of running the AI model on the STM32N6570-DK 
 
 ---
 
-## ⚠️ The Issue
+## The Issue
 
 When I first tried running my AI model at runtime (e.g., BlazeFace or Face Recognition pipeline) with a **camera input feed**, I could not read the model weights correctly from memory.
 
@@ -17,7 +16,7 @@ When I first tried running my AI model at runtime (e.g., BlazeFace or Face Recog
 
 ---
 
-## 🛠 The Workaround
+## The Workaround
 
 To debug whether my model weights and biases were actually present in XSPI memory, I wrote a small check function:
 
@@ -34,7 +33,7 @@ static void xspi_quick_check(void)
 }
 ```
 
-### ✅ What it does:
+### What it does:
 
 * Reads **raw words** from the XSPI memory-mapped region.
 * Confirms that weights (`A_vector`) and biases (`C_vector`) are actually loaded at runtime.
@@ -42,7 +41,7 @@ static void xspi_quick_check(void)
 
 ---
 
-## 🔍 Why This Was Needed
+## Why This Was Needed
 
 * During FSBL flashing, sometimes **weights were not properly mapped** into external flash (`0x71000000` region).
 * By adding this quick check, I could validate **before running inference** that the model data is indeed accessible.
@@ -53,7 +52,7 @@ static void xspi_quick_check(void)
 
 ---
 
-## 🚀 Outcome
+## Outcome
 
 * After confirming the memory contents with `xspi_quick_check()`, I was able to continue with camera feed inference.
 * This ensured my AI model actually received **valid parameters** at runtime.
