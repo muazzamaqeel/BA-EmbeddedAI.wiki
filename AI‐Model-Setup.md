@@ -60,9 +60,9 @@ static void xspi_quick_check(void)
 * The FSBL problem was isolated as a **memory init sequence issue**, not an AI runtime bug.
 
 ---
-
 Steps To Flash the AI-Model Correctly
 
+```powershell
 # 1. First Stage Boot Loader (FSBL)
 STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el $env:DKEL -hardRst -w Binary/ai_fsbl.hex
 
@@ -71,10 +71,12 @@ STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el $env:DKEL -hardRst -w Binary/n
 
 # 3. Application Firmware
 STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el $env:DKEL -hardRst -w Binary/x-cube-n6-ai-people-detection-tracking-dk.hex
+```
 
 ---
 Verfication if the Model was Flashed Correctly
 
+```powershell
 $env:DKEL = "C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin\ExternalLoader\MX66UW1G45G_STM32N6570-DK.stldr"
 
 # Base XSPI region
@@ -85,3 +87,4 @@ STM32_Programmer_CLI -c port=SWD mode=UR -el $env:DKEL -r32 0x71028590 16
 
 # Known Bias block (C_vector)
 STM32_Programmer_CLI -c port=SWD mode=UR -el $env:DKEL -r32 0x71027FA0 16
+```
