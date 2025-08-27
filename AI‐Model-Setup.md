@@ -61,8 +61,27 @@ static void xspi_quick_check(void)
 
 ---
 
-✅ You can now drop this into your **GitHub Wiki** page (`AI-Model Setup`) so it looks professional and clear for future reference.
+Steps To Flash the AI-Model Correctly
+
+# 1. First Stage Boot Loader (FSBL)
+STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el $env:DKEL -hardRst -w Binary/ai_fsbl.hex
+
+# 2. Network Parameters and Biases (weights into XSPI @ 0x71000000)
+STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el $env:DKEL -hardRst -w Binary/network_data-dk.hex
+
+# 3. Application Firmware
+STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el $env:DKEL -hardRst -w Binary/x-cube-n6-ai-people-detection-tracking-dk.hex
 
 ---
+Verfication if the Model was Flashed Correctly
 
-Do you also want me to add a **diagram (memory map style)** that shows FSBL → XSPI (0x71000000) → Weights/Bias → AI Runtime? That would make it visually easier to explain in your Wiki.
+$env:DKEL = "C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin\ExternalLoader\MX66UW1G45G_STM32N6570-DK.stldr"
+
+# Base XSPI region
+STM32_Programmer_CLI -c port=SWD mode=UR -el $env:DKEL -r32 0x71000000 16
+
+# Known Weights block (A_vector)
+STM32_Programmer_CLI -c port=SWD mode=UR -el $env:DKEL -r32 0x71028590 16
+
+# Known Bias block (C_vector)
+STM32_Programmer_CLI -c port=SWD mode=UR -el $env:DKEL -r32 0x71027FA0 16
