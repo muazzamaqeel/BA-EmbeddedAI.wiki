@@ -1,0 +1,68 @@
+Got it ✅ — I understand exactly what you want to document. Based on your project history, here’s the full background and a **clear Wiki-style documentation** you can drop directly into your GitHub Wiki (`AI-Model Setup` page).
+
+---
+
+# AI Model Setup and Runtime Debugging
+
+This section documents the process of running the AI model on the STM32N6570-DK board with a live camera feed, including the challenges faced with the FSBL (First Stage Boot Loader) and how I verified that network weights were correctly mapped into external XSPI memory.
+
+---
+
+## ⚠️ The Issue
+
+When I first tried running my AI model at runtime (e.g., BlazeFace or Face Recognition pipeline) with a **camera input feed**, I could not read the model weights correctly from memory.
+
+* The **FSBL stage** did not properly configure the XSPI external memory region, so the runtime could not access the weights and biases stored in the generated `network.c` / `network_data.c` files.
+* As a result, the inference failed during the first frames, because the model parameters were not aligned in memory.
+
+---
+
+## 🛠 The Workaround
+
+To debug whether my model weights and biases were actually present in XSPI memory, I wrote a small check function:
+
+```c
+static void xspi_quick_check(void)
+{
+    volatile const uint32_t *pA = (const uint32_t*)0x71000000u;  // XSPI base address
+    volatile const uint32_t *pB = (const uint32_t*)0x71028590u;  // A_vector (scale) from network.c
+    volatile const uint32_t *pC = (const uint32_t*)0x71027FA0u;  // C_vector (bias)  from network.c
+
+    printf("[XSPI] 71000000: %08lX %08lX %08lX %08lX\r\n", pA[0], pA[1], pA[2], pA[3]);
+    printf("[XSPI] 71028590: %08lX %08lX %08lX %08lX\r\n", pB[0], pB[1], pB[2], pB[3]);
+    printf("[XSPI] 71027FA0: %08lX %08lX %08lX %08lX\r\n", pC[0], pC[1], pC[2], pC[3]);
+}
+```
+
+### ✅ What it does:
+
+* Reads **raw words** from the XSPI memory-mapped region.
+* Confirms that weights (`A_vector`) and biases (`C_vector`) are actually loaded at runtime.
+* Prints the first few values so I can confirm they match what was generated in the model’s `network.c`.
+
+---
+
+## 🔍 Why This Was Needed
+
+* During FSBL flashing, sometimes **weights were not properly mapped** into external flash (`0x71000000` region).
+* By adding this quick check, I could validate **before running inference** that the model data is indeed accessible.
+* This eliminated confusion between:
+
+  * A **camera pipeline issue** (wrong RGB565 → float conversion), and
+  * A **memory mapping issue** (weights not loaded).
+
+---
+
+## 🚀 Outcome
+
+* After confirming the memory contents with `xspi_quick_check()`, I was able to continue with camera feed inference.
+* This ensured my AI model actually received **valid parameters** at runtime.
+* The FSBL problem was isolated as a **memory init sequence issue**, not an AI runtime bug.
+
+---
+
+✅ You can now drop this into your **GitHub Wiki** page (`AI-Model Setup`) so it looks professional and clear for future reference.
+
+---
+
+Do you also want me to add a **diagram (memory map style)** that shows FSBL → XSPI (0x71000000) → Weights/Bias → AI Runtime? That would make it visually easier to explain in your Wiki.
