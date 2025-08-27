@@ -87,3 +87,44 @@ STM32_Programmer_CLI -c port=SWD mode=UR -el $env:DKEL -r32 0x71028590 16
 # Known Bias block (C_vector)
 STM32_Programmer_CLI -c port=SWD mode=UR -el $env:DKEL -r32 0x71027FA0 16
 ```
+
+
+New Update - Full Flashing Process (App + 2 Models)
+
+```powershell
+# --- External loader (xSPI on N6570-DK) ---
+$env:DKEL = "C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin\ExternalLoader\MX66UW1G45G_STM32N6570-DK.stldr"
+
+# --- Absolute paths (edit if your tree differs) ---
+$FSBL   = "C:\STM32_FaceRecognition\BA-EmbeddedAI\Binary\ai_fsbl.hex"                                   # XSPI init at boot
+$DETHEX = "C:\STM32_FaceRecognition\BA-EmbeddedAI\Binary\network_data-dk.hex"                           # DETECTOR weights @ 0x7100_0000
+$APPHEX = "C:\STM32_FaceRecognition\BA-EmbeddedAI\STM32CubeIDE\STM32N6570-DK\Debug\x-cube-n6-ai-people-detection-tracking-dk.hex" # Your latest app
+$RECBIN = "C:\STM32_FaceRecognition\BA-EmbeddedAI\Model\face_rec_model\st_ai_output_facerec_xspi2\facerec_weights.bin"           # FaceID weights blob
+
+# --- 1) FSBL (keeps XSPI mapping + timings set) ---
+STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el $env:DKEL -hardRst -w $FSBL -v
+
+# --- 2) (Optional) Detector weights; skip if already there and OK ---
+# Writes ONLY the detector blob at 0x71000000. Does not touch 0x71040000.
+STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el $env:DKEL -hardRst -w $DETHEX -v
+
+# --- 3) FaceID weights @ 0x71040000 (does NOT overwrite detector) ---
+STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el $env:DKEL -w $RECBIN 0x71040000 -v
+
+# --- 4) Firmware: your latest .hex from Debug ---
+STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el $env:DKEL -hardRst -w $APPHEX -v
+
+# --- 5) Quick verifications (non-destructive) ---
+# Detector head (should be the familiar non-zero words)
+STM32_Programmer_CLI -c port=SWD mode=UR -el $env:DKEL -r32 0x71000000 16
+
+# FaceID head (padding zeros are normal), peek deeper for non-zero floats/words
+STM32_Programmer_CLI -c port=SWD mode=UR -el $env:DKEL -r8  0x71040000 64
+STM32_Programmer_CLI -c port=SWD mode=UR -el $env:DKEL -r32 0x71040100 16
+STM32_Programmer_CLI -c port=SWD mode=UR -el $env:DKEL -r32 0x71041000 16
+
+# --- 6) Full readback/compare for FaceID block (strong verification) ---
+# 13593736 = size of your merged facerec_weights.bin
+STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el $env:DKEL -u 0x71040000 13593736 .\readback.bin
+fc.exe /b .\readback.bin $RECBIN
+```
