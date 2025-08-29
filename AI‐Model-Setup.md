@@ -99,7 +99,7 @@ $env:DKEL = "C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\b
 $FSBL   = "C:\STM32_FaceRecognition\BA-EmbeddedAI\Binary\ai_fsbl.hex"                                   # XSPI init at boot
 $DETHEX = "C:\STM32_FaceRecognition\BA-EmbeddedAI\Binary\network_data-dk.hex"                           # DETECTOR weights @ 0x7100_0000
 $APPHEX = "C:\STM32_FaceRecognition\BA-EmbeddedAI\STM32CubeIDE\STM32N6570-DK\Debug\x-cube-n6-ai-people-detection-tracking-dk.hex" # Your latest app
-$RECBIN = "C:\STM32_FaceRecognition\BA-EmbeddedAI\Model\face_rec_model\st_ai_output_facerec_xspi2\facerec_weights.bin"           # FaceID weights blob
+$RECBIN = "C:\STM32_FaceRecognition\BA-EmbeddedAI\Model\FaceRec\facerec_out\facerec_weights.bin"        # NEW FaceRec weights blob
 
 # --- 1) FSBL (keeps XSPI mapping + timings set) ---
 STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el $env:DKEL -hardRst -w $FSBL -v
