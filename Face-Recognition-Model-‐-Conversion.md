@@ -94,11 +94,12 @@ Write-Host '  STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el "C:\Program File
 
 
 
-Attempt 2
+# Attempt 2
 ```powershell
+
 # convert_face_recognition_from_input_models.ps1
 # ONNX -> STM32N6 (FaceRec) conversion using ST Edge AI 2.2 (no --io-config)
-# Outputs to input_models\data\ and puts weights for xSPI2 @ 0x71040000
+# Outputs to input_models\data\ and places weights for xSPI2 @ 0x71040000
 
 $ErrorActionPreference = 'Stop'
 
@@ -106,19 +107,18 @@ $ErrorActionPreference = 'Stop'
 $ROOT     = 'C:\Programming\STM32N6-FaceRecognition-main\STM32N6-FaceRecognition-main'
 $STEDGEAI = 'C:\ST\STEdgeAI\2.2\Utilities\windows\stedgeai.exe'
 $MODEL    = Join-Path $ROOT 'input_models\mobilefacenet_int8_faces.onnx'
-$OUT      = Join-Path $ROOT 'input_models\data'   # outputs land here
-$ADDR     = '0x71040000'                          # target address in xSPI2
+$OUT      = Join-Path $ROOT 'input_models\data'            # outputs land here
+$ws       = Join-Path $OUT  'st_ai_ws'
+$ADDR     = '0x71040000'                                   # target address in xSPI2
 
-# Your options + required --fake-Qmn (keep these in the neural-art profile)
+# Your options + required --fake-Qmn
 $OPTS = '-O0 --all-buffers-info --mvei --cache-maintenance --Oalt-sched --enable-virtual-mem-pools --Omax-ca-pipe 4 --Ocache-opt --Os --enable-epoch-controller --fake-Qmn'
 
 # --- checks & layout ---
 if (!(Test-Path $STEDGEAI)) { throw "stedgeai.exe not found: $STEDGEAI" }
 if (!(Test-Path $MODEL))    { throw "Model not found: $MODEL" }
-
 New-Item -ItemType Directory -Force -Path $OUT | Out-Null
-$ws = Join-Path $OUT 'st_ai_ws'
-New-Item -ItemType Directory -Force -Path $ws | Out-Null
+New-Item -ItemType Directory -Force -Path $ws  | Out-Null
 
 # --- memory pool (.mpool) with xSPI2 base address ---
 $mpoolPath = Join-Path $OUT 'face_recognition.mpool'
@@ -156,7 +156,6 @@ Write-Host "`n[1/3] Running STEdgeAI conversion..." -ForegroundColor Cyan
   --input-data-type float32 `
   --workspace $ws `
   --output $OUT
-
 if ($LASTEXITCODE -ne 0) { throw "STEdgeAI generate failed with code $LASTEXITCODE" }
 
 Write-Host "[2/3] Collecting code/headers..." -ForegroundColor Cyan
@@ -165,25 +164,50 @@ New-Item -ItemType Directory -Force -Path $codeDir | Out-Null
 Get-ChildItem -Path $OUT -File -Include 'face_recognition*.c','face_recognition*.h','face_recognition*_ecblobs.h' |
   Copy-Item -Destination $codeDir -Force
 
-# Find RAW weights robustly
-Write-Host "[3/3] Locating RAW weights..." -ForegroundColor Cyan
-$rawCandidates = @()
-$rawCandidates += Get-ChildItem -Path $OUT -Recurse -File -Include '*atonbuf*.raw','face_recognition*.raw' -ErrorAction SilentlyContinue
-$rawCandidates += Get-ChildItem -Path (Join-Path $ws 'neural_art__face_recognition') -Recurse -File -Include '*atonbuf*.raw','face_recognition*.raw' -ErrorAction SilentlyContinue
+Write-Host "[3/3] Resolving RAW weights location..." -ForegroundColor Cyan
+# The tool usually emits exactly this filename in $OUT:
+$rawOut = Join-Path $OUT 'face_recognition_atonbuf.xSPI2.raw'
+$rawSrc = $null
 
-$raw = $rawCandidates | Select-Object -First 1
-if (-not $raw) {
-  throw "Could not find the RAW weights. Check: `n  $OUT `n  $ws\neural_art__face_recognition"
+if (Test-Path $rawOut) {
+  # If that file already exists AND is non-empty, do nothing.
+  $len = (Get-Item $rawOut).Length
+  if ($len -gt 0) {
+    Write-Host "[OK] RAW weights found at target path: $rawOut ($len bytes)" -ForegroundColor Green
+  } else {
+    Write-Warning "RAW at target path is empty (0 bytes): $rawOut — searching workspace for a valid source..."
+    $rawSrc = Get-ChildItem -Path $ws -Recurse -File -Include '*atonbuf*.raw','face_recognition*.raw' -ErrorAction SilentlyContinue |
+              Sort-Object Length -Descending | Select-Object -First 1
+  }
+} else {
+  # Not present at expected path; try to locate the largest RAW in workspace/out
+  $rawSrc = @( Get-ChildItem -Path $OUT -Recurse -File -Include '*atonbuf*.raw','face_recognition*.raw' -ErrorAction SilentlyContinue;
+               Get-ChildItem -Path $ws  -Recurse -File -Include '*atonbuf*.raw','face_recognition*.raw' -ErrorAction SilentlyContinue ) |
+            Sort-Object Length -Descending | Select-Object -First 1
 }
 
-$rawOut = Join-Path $OUT 'face_recognition_atonbuf.xSPI2.raw'
-Copy-Item $raw.FullName $rawOut -Force
-Write-Host "[OK] RAW weights: $rawOut"
+if ($rawSrc) {
+  if ($rawSrc.FullName -ieq $rawOut) {
+    # Source already is the target — DO NOT COPY onto itself (would truncate on some systems).
+    $len = (Get-Item $rawOut).Length
+    if ($len -le 0) { throw "Found RAW at $rawOut but it is 0 bytes. Conversion likely failed." }
+  } else {
+    Copy-Item $rawSrc.FullName $rawOut -Force
+  }
+}
+
+# Final guard: RAW must exist and be non-zero
+if (!(Test-Path $rawOut)) { throw "RAW weights not found." }
+$finalLen = (Get-Item $rawOut).Length
+if ($finalLen -le 0) { throw "RAW weights are empty at $rawOut. Check conversion logs." }
+
+Write-Host "[OK] RAW weights ready: $rawOut ($finalLen bytes)" -ForegroundColor Green
 
 # Optional: emit a HEX at the proper base address if objcopy is available
 if (Get-Command arm-none-eabi-objcopy -ErrorAction SilentlyContinue) {
   $hexOut = Join-Path $OUT 'face_recognition_data.hex'
   & arm-none-eabi-objcopy -I binary $rawOut --change-addresses=$ADDR -O ihex $hexOut
+  if ($LASTEXITCODE -ne 0 -or -not (Test-Path $hexOut)) { throw "objcopy failed creating HEX." }
   Write-Host "[OK] HEX created: $hexOut"
 } else {
   Write-Host "(objcopy not found — skipping HEX generation)"
@@ -195,4 +219,8 @@ Write-Host "Workspace:      $ws"
 Write-Host "RAW weights:    $rawOut"
 Write-Host "Flash RAW @ $ADDR (example):"
 Write-Host '  STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el "C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin\ExternalLoader\MX66UW1G45G_STM32N6570-DK.stldr" -w ' (Join-Path $OUT 'face_recognition_atonbuf.xSPI2.raw') $ADDR ' -v'
+```
+##Verfication 
+```powershell
+(Get-Item "C:\Programming\STM32N6-FaceRecognition-main\STM32N6-FaceRecognition-main\input_models\data\face_recognition_atonbuf.xSPI2.raw").Length
 ```
