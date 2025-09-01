@@ -1,5 +1,5 @@
 
-
+```powershell
 # convert_face_recognition_from_input_models.ps1
 # Uses input_models\mobilefacenet_int8_faces.onnx
 # Outputs everything into input_models\data\
@@ -89,3 +89,4 @@ Write-Host "Code + headers: $codeDir"
 Write-Host "Workspace:      $ws"
 Write-Host "Flash RAW @ $ADDR (example):"
 Write-Host '  STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el "C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin\ExternalLoader\MX66UW1G45G_STM32N6570-DK.stldr" -w ' (Join-Path $OUT 'face_recognition_atonbuf.xSPI2.raw') $ADDR ' -v'
+```
