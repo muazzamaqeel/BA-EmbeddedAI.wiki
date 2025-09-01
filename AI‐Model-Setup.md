@@ -174,3 +174,4 @@ STM32_Programmer_CLI -c port=SWD mode=UR -el "$env:DKEL" -r32 0x71041000 16
 $size = (Get-Item "$RECBIN").Length
 STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el "$env:DKEL" -u 0x71040000 $size .\readback.bin
 fc.exe /b .\readback.bin "$RECBIN"
+
