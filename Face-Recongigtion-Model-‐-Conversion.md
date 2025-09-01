@@ -1,0 +1,91 @@
+
+
+# convert_face_recognition_from_input_models.ps1
+# Uses input_models\mobilefacenet_int8_faces.onnx
+# Outputs everything into input_models\data\
+# Weights are laid out for xSPI2 at 0x71040000
+
+$ErrorActionPreference = 'Stop'
+
+# --- paths (edit ROOT / STEDGEAI if needed) ---
+$ROOT     = 'C:\Programming\STM32N6-FaceRecognition-main\STM32N6-FaceRecognition-main'
+$STEDGEAI = 'C:\ST\STEdgeAI\2.2\Utilities\windows\stedgeai.exe'
+$MODEL    = Join-Path $ROOT 'input_models\mobilefacenet_int8_faces.onnx'
+$OUT      = Join-Path $ROOT 'input_models\data'   # <- outputs land here
+$ADDR     = '0x71040000'                          # target address in xSPI2
+
+# Your same options + the required --fake-Qmn
+$OPTS = '-O0 --all-buffers-info --mvei --cache-maintenance --Oalt-sched --enable-virtual-mem-pools --Omax-ca-pipe 4 --Ocache-opt --Os --enable-epoch-controller --fake-Qmn'
+
+# --- checks & layout ---
+if (!(Test-Path $STEDGEAI)) { throw "stedgeai.exe not found: $STEDGEAI" }
+if (!(Test-Path $MODEL))    { throw "Model not found: $MODEL" }
+New-Item -ItemType Directory -Force -Path $OUT | Out-Null
+$ws = Join-Path $OUT 'st_ai_ws'
+New-Item -ItemType Directory -Force -Path $ws | Out-Null
+
+# --- memory pool (.mpool) with xSPI2 offset = $ADDR ---
+$mpoolPath = Join-Path $OUT 'face_recognition.mpool'
+@"
+{ "params":{"param":[{"paramname":"max_onchip_sram_size","value":"1024","magnitude":"KBYTES"}]},
+  "memory":{"cacheinfo":[{"nlines":512,"linesize":64,"associativity":8,"bypass_enable":1,
+  "prop":{"rights":"ACC_WRITE","throughput":"MID","latency":"MID","byteWidth":8,"freqRatio":2.50,"read_power":13.584,"write_power":12.645}}],"mem_file_prefix":"atonbuf",
+  "mempools":[
+    {"fname":"AXIFLEXMEM","name":"flexMEM","fformat":"FORMAT_RAW","prop":{"rights":"ACC_WRITE","throughput":"MID","latency":"MID","byteWidth":8,"freqRatio":2.50,"read_power":9.381,"write_power":8.569},"offset":{"value":"0x34000000","magnitude":"BYTES"},"size":{"value":"0","magnitude":"KBYTES"}},
+    {"fname":"AXISRAM1","name":"cpuRAM1","fformat":"FORMAT_RAW","prop":{"rights":"ACC_WRITE","throughput":"MID","latency":"MID","byteWidth":8,"freqRatio":2.50,"read_power":16.616,"write_power":14.522},"offset":{"value":"0x34080000","magnitude":"BYTES"},"size":{"value":"0","magnitude":"KBYTES"}},
+    {"fname":"AXISRAM2","name":"cpuRAM2","fformat":"FORMAT_RAW","prop":{"rights":"ACC_WRITE","throughput":"MID","latency":"MID","byteWidth":8,"freqRatio":2.50,"read_power":17.324,"write_power":15.321},"offset":{"value":"0x34100000","magnitude":"BYTES"},"size":{"value":"1024","magnitude":"KBYTES"}},
+    {"fname":"AXISRAM3","name":"npuRAM3","fformat":"FORMAT_RAW","prop":{"rights":"ACC_WRITE","throughput":"HIGH","latency":"LOW","byteWidth":8,"freqRatio":1.25,"read_power":18.531,"write_power":16.201},"offset":{"value":"0x34200000","magnitude":"BYTES"},"size":{"value":"448","magnitude":"KBYTES"}},
+    {"fname":"AXISRAM4","name":"npuRAM4","fformat":"FORMAT_RAW","prop":{"rights":"ACC_WRITE","throughput":"HIGH","latency":"LOW","byteWidth":8,"freqRatio":1.25,"read_power":18.531,"write_power":16.201},"offset":{"value":"0x34270000","magnitude":"BYTES"},"size":{"value":"448","magnitude":"KBYTES"}},
+    {"fname":"AXISRAM5","name":"npuRAM5","fformat":"FORMAT_RAW","prop":{"rights":"ACC_WRITE","throughput":"HIGH","latency":"LOW","byteWidth":8,"freqRatio":1.25,"read_power":18.531,"write_power":16.201},"offset":{"value":"0x342e0000","magnitude":"BYTES"},"size":{"value":"448","magnitude":"KBYTES"}},
+    {"fname":"AXISRAM6","name":"npuRAM6","fformat":"FORMAT_RAW","prop":{"rights":"ACC_WRITE","throughput":"HIGH","latency":"LOW","byteWidth":8,"freqRatio":1.25,"read_power":19.006,"write_power":15.790},"offset":{"value":"0x34350000","magnitude":"BYTES"},"size":{"value":"448","magnitude":"KBYTES"}},
+    {"fname":"xSPI1","name":"hyperRAM","fformat":"FORMAT_RAW","prop":{"rights":"ACC_WRITE","throughput":"MID","latency":"HIGH","byteWidth":2,"freqRatio":5.00,"cacheable":"CACHEABLE_ON","read_power":380,"write_power":340.0,"constants_preferred":"true"},"offset":{"value":"0x90000000","magnitude":"BYTES"},"size":{"value":"16","magnitude":"MBYTES"}},
+    {"fname":"xSPI2","name":"octoFlash","fformat":"FORMAT_RAW","prop":{"rights":"ACC_READ","throughput":"MID","latency":"HIGH","byteWidth":1,"freqRatio":6.00,"cacheable":"CACHEABLE_ON","read_power":110,"write_power":400.0,"constants_preferred":"true"},"offset":{"value":"$ADDR","magnitude":"BYTES"},"size":{"value":"61","magnitude":"MBYTES"}}
+  ]}}
+"@ | Set-Content -Path $mpoolPath -Encoding ascii
+
+# --- neural-art profile that points to the mpool and includes the options ---
+$stnaPath = Join-Path $OUT 'face_recognition_stna.json'
+@{ Globals=@{}; Profiles=@{ face_recognition=@{ memory_pool=$mpoolPath; options=$OPTS }}} |
+  ConvertTo-Json -Depth 5 | Set-Content -Path $stnaPath -Encoding ascii
+
+# Quick sanity: must print True (ensures --fake-Qmn is present)
+((Get-Content $stnaPath) -match 'fake-Qmn') | Out-Null
+
+# --- run the conversion ---
+& $STEDGEAI generate `
+  --name face_recognition `
+  --model $MODEL `
+  --target stm32n6 `
+  --st-neural-art ("face_recognition@" + $stnaPath) `
+  --input-data-type float32 `
+  --workspace $ws `
+  --output $OUT
+
+# --- collect results into input_models\data ---
+$codeDir = Join-Path $OUT 'code'
+New-Item -ItemType Directory -Force -Path $codeDir | Out-Null
+Get-ChildItem -Path $OUT -File -Include 'face_recognition*.c','face_recognition*.h','face_recognition*_ecblobs.h' |
+  Copy-Item -Destination $codeDir -Force
+
+# Preferred RAW name
+$raw = Get-ChildItem -Path $OUT -Recurse -File -Include '*atonbuf*.raw','face_recognition*.raw' | Select-Object -First 1
+if ($raw) {
+  $rawOut = Join-Path $OUT 'face_recognition_atonbuf.xSPI2.raw'
+  Copy-Item $raw.FullName $rawOut -Force
+  Write-Host "`n[OK] RAW weights: $rawOut"
+
+  # Optional: also make an Intel HEX at the correct base address (if objcopy is in PATH)
+  if (Get-Command arm-none-eabi-objcopy -ErrorAction SilentlyContinue) {
+    $hexOut = Join-Path $OUT 'face_recognition_data.hex'
+    & arm-none-eabi-objcopy -I binary $rawOut --change-addresses=$ADDR -O ihex $hexOut
+    Write-Host "[OK] HEX created: $hexOut"
+  }
+} else {
+  Write-Warning "Could not find the RAW weights automatically. Check $ws\neural_art__face_recognition"
+}
+
+Write-Host "`nDONE."
+Write-Host "Code + headers: $codeDir"
+Write-Host "Workspace:      $ws"
+Write-Host "Flash RAW @ $ADDR (example):"
+Write-Host '  STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el "C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin\ExternalLoader\MX66UW1G45G_STM32N6570-DK.stldr" -w ' (Join-Path $OUT 'face_recognition_atonbuf.xSPI2.raw') $ADDR ' -v'
