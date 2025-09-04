@@ -99,8 +99,11 @@ $env:DKEL = "C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\b
 $FSBL   = "C:\STM32_FaceRecognition\BA-EmbeddedAI\Binary\ai_fsbl.hex"                                   # XSPI init at boot
 $DETHEX = "C:\STM32_FaceRecognition\BA-EmbeddedAI\Binary\network_data-dk.hex"                           # DETECTOR weights @ 0x7100_0000
 $APPHEX = "C:\STM32_FaceRecognition\BA-EmbeddedAI\STM32CubeIDE\STM32N6570-DK\Debug\x-cube-n6-ai-people-detection-tracking-dk.hex" # Your latest app
+# --- FaceID weights produced by your converter ---
+# Copy .raw -> .bin because Programmer won't take .raw
 $RECRAW = "C:\Programming\STM32N6-FaceRecognition-main\STM32N6-FaceRecognition-main\input_models\Way\converted_models\stedgeai_raw\face_recognition_atonbuf.xSPI2.raw"
 $RECBIN = "C:\Programming\STM32N6-FaceRecognition-main\STM32N6-FaceRecognition-main\input_models\Way\converted_models\stedgeai_raw\face_recognition_atonbuf.xSPI2.bin"
+Copy-Item "$RECRAW" "$RECBIN" -Force
 
 
 
