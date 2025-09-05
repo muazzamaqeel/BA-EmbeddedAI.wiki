@@ -149,11 +149,9 @@ $FSBL   = "C:\STM32_FaceRecognition\BA-EmbeddedAI\Binary\ai_fsbl.hex"           
 $DETHEX = "C:\STM32_FaceRecognition\BA-EmbeddedAI\Binary\network_data-dk.hex"                           # DETECTOR weights @ 0x7100_0000
 $APPHEX = "C:\STM32_FaceRecognition\BA-EmbeddedAI\STM32CubeIDE\STM32N6570-DK\Debug\x-cube-n6-ai-people-detection-tracking-dk.hex" # Your latest app
 
-# --- FaceID weights produced by your converter ---
-# STM32_Programmer_CLI won't accept .raw, so copy to .bin (same bytes)
-$RECRAW = "C:\Programming\STM32N6-FaceRecognition-main\STM32N6-FaceRecognition-main\input_models\data\face_recognition_atonbuf.xSPI2.raw"
-$RECBIN = "C:\Programming\STM32N6-FaceRecognition-main\STM32N6-FaceRecognition-main\input_models\data\face_recognition_atonbuf.xSPI2.bin"
-Copy-Item "$RECRAW" "$RECBIN" -Force
+# --- NEW FaceID weights (.bin) produced by STEdgeAI (relocatable) ---
+$RECBIN = "C:\Programming\STM32N6-FaceRecognition-main\STM32N6-FaceRecognition-main\input_models\data\st_ai_output\face_recognition_rel.bin"
+if (-not (Test-Path $RECBIN)) { throw "FaceID bin not found: $RECBIN" }
 
 # --- 1) FSBL (keeps XSPI mapping + timings set) ---
 STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el "$env:DKEL" -hardRst -w "$FSBL" -v
