@@ -149,8 +149,8 @@ $FSBL   = "C:\STM32_FaceRecognition\BA-EmbeddedAI\Binary\ai_fsbl.hex"           
 $DETHEX = "C:\STM32_FaceRecognition\BA-EmbeddedAI\Binary\network_data-dk.hex"                           # DETECTOR weights @ 0x7100_0000
 $APPHEX = "C:\STM32_FaceRecognition\BA-EmbeddedAI\STM32CubeIDE\STM32N6570-DK\Debug\x-cube-n6-ai-people-detection-tracking-dk.hex" # Your latest app
 
-# --- NEW FaceID weights (.bin) produced by STEdgeAI (relocatable) ---
-$RECBIN = "C:\Programming\STM32N6-FaceRecognition-main\STM32N6-FaceRecognition-main\input_models\data\st_ai_output\face_recognition_rel.bin"
+# --- FaceID weights (.bin) produced by ST Edge AI (st-ai C API) ---
+$RECBIN = "C:\Programming\STM32N6-FaceRecognition-main\STM32N6-FaceRecognition-main\input_models\data2\st_ai_output_stai\face_recognition_data.bin"
 if (-not (Test-Path $RECBIN)) { throw "FaceID bin not found: $RECBIN" }
 
 # --- 1) FSBL (keeps XSPI mapping + timings set) ---
