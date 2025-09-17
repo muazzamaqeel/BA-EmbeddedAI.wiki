@@ -180,3 +180,11 @@ $size = (Get-Item "$RECBIN").Length
 STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el "$env:DKEL" -u 0x71040000 $size .\readback.bin
 fc.exe /b .\readback.bin "$RECBIN"
 
+
+
+
+MEMORY
+{
+  AXISRAM1_2_S (xrw) : ORIGIN = 0x34000400, LENGTH = 2047K
+  PSRAM        (xrw) : ORIGIN = 0x91000000, LENGTH = 16M
+}
