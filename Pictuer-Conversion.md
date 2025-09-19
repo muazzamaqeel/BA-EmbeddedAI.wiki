@@ -64,3 +64,14 @@ $bytesHex | Out-File -Append $cFile
 "#pragma once`nextern const unsigned char ${basename}_data[];" | Out-File $hFile
 
 Write-Host "C array saved to $cFile and $hFile"
+
+
+
+
+
+
+#Flash
+
+```powershell
+
+STM32_Programmer_CLI -c port=SWD -el "C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin\ExternalLoader\MX66UW1G45G_STM32N6570-DK.stldr" -w Bg_resized.bin 0x70000000
