@@ -1,3 +1,7 @@
+
+
+```powershell
+
 param (
     [uint64]$StartAddr = 0x70000000,   # base address of NOR on STM32N6570
     [uint64]$TotalSize = 0x8000000,    # 128 MB NOR size
