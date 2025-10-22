@@ -188,3 +188,74 @@ MEMORY
   AXISRAM1_2_S (xrw) : ORIGIN = 0x34000400, LENGTH = 2047K
   PSRAM        (xrw) : ORIGIN = 0x91000000, LENGTH = 16M
 }
+
+
+
+###Face Dec
+
+```powershell
+
+# FaceID + Detector + App flash (STM32N6570-DK) — FINAL VERIFIED SCRIPT
+$ErrorActionPreference = 'Stop'
+
+# --- External loader (xSPI on N6570-DK) ---
+$env:DKEL = "C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin\ExternalLoader\MX66UW1G45G_STM32N6570-DK.stldr"
+
+# --- Absolute paths (update if your structure differs) ---
+$FSBL   = "C:\STM32_FaceRecognition\BA-EmbeddedAI\Binary\ai_fsbl.hex"   # Initializes xSPI/NOR mapping
+$DETBIN = "C:\STM32_FaceRecognition\BA-EmbeddedAI\Model\network_atonbuf.xSPI2.bin" # Face Detection model
+$RECBIN = "C:\STM32_FaceRecognition\BA-EmbeddedAI\Model\FaceRecFiles\st_ai_output\face_recognition_data.bin" # Face Recognition model
+$APPHEX = "C:\STM32_FaceRecognition\BA-EmbeddedAI\STM32CubeIDE\STM32N6570-DK\Debug\x-cube-n6-ai-people-detection-tracking-dk.hex" # Main firmware
+
+# --- Check files exist ---
+foreach ($file in @($FSBL, $DETBIN, $RECBIN, $APPHEX)) {
+    if (-not (Test-Path $file)) {
+        throw "❌ Missing required file: $file"
+    }
+}
+
+Write-Host "`n============================================="
+Write-Host " STM32N6570-DK FULL FLASH SCRIPT (FSBL + DET + FACEID + APP)"
+Write-Host "=============================================`n"
+
+# --- 1) FSBL ---
+Write-Host "➡️  Flashing FSBL..."
+STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el "$env:DKEL" -hardRst -w "$FSBL" -v
+if ($LASTEXITCODE -ne 0) { throw "FSBL flash failed!" }
+
+Start-Sleep -Seconds 2
+
+# --- 2) Face Detection model (Detector) ---
+Write-Host "`n➡️  Flashing Face Detection model @ 0x71000000..."
+STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el "$env:DKEL" -w "$DETBIN" 0x71000000 -v
+if ($LASTEXITCODE -ne 0) { throw "Detector model flash failed!" }
+
+Start-Sleep -Seconds 1
+
+# --- 3) FaceID model (Recognition) ---
+Write-Host "`n➡️  Flashing Face Recognition model @ 0x71040000..."
+STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el "$env:DKEL" -w "$RECBIN" 0x71040000 -v
+if ($LASTEXITCODE -ne 0) { throw "FaceID model flash failed!" }
+
+Start-Sleep -Seconds 1
+
+# --- 4) Main firmware (.hex) ---
+Write-Host "`n➡️  Flashing main firmware..."
+STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el "$env:DKEL" -hardRst -w "$APPHEX" -v
+if ($LASTEXITCODE -ne 0) { throw "Application firmware flash failed!" }
+
+# --- 5) Verification ---
+Write-Host "`n➡️  Verifying detector and FaceID heads..."
+
+STM32_Programmer_CLI -c port=SWD mode=UR -el "$env:DKEL" -r32 0x71000000 16
+STM32_Programmer_CLI -c port=SWD mode=UR -el "$env:DKEL" -r32 0x71040000 16
+
+# --- 6) Full compare for FaceID ---
+Write-Host "`n➡️  Reading back FaceID region for byte-compare..."
+$size = (Get-Item "$RECBIN").Length
+STM32_Programmer_CLI -c port=SWD mode=HOTPLUG -el "$env:DKEL" -u 0x71040000 $size .\readback_faceid.bin
+fc.exe /b .\readback_faceid.bin "$RECBIN"
+
+Write-Host "`n✅ All flash operations completed successfully!"
+
+
